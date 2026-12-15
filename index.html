@@ -358,19 +358,43 @@
   // 回到頂端按鈕
   const tt = document.getElementById('totop');
   addEventListener('scroll', () => tt.classList.toggle('show', scrollY > 600), {passive:true});
-  // 導覽列：目前章節高亮
-  const links = [...document.querySelectorAll('nav.top a')];
+
+  // 導覽列：點擊平滑捲動 + 目前章節高亮（不使用 scrollIntoView，避免中斷視窗捲動）
+  const nav = document.getElementById('nav');
+  const links = [...nav.querySelectorAll('a')];
   const map = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  let lockUntil = 0;
+
+  function setActive(a) {
+    links.forEach(l => l.classList.remove('on'));
+    a.classList.add('on');
+    nav.scrollLeft = a.offsetLeft - nav.clientWidth / 2 + a.offsetWidth / 2;
+  }
+
+  links.forEach(a => {
+    a.addEventListener('click', e => {
+      const id = a.getAttribute('href').slice(1);
+      const target = document.getElementById(id);
+      if (!target) return;
+      e.preventDefault();
+      lockUntil = Date.now() + 700;
+      setActive(a);
+      const y = target.getBoundingClientRect().top + scrollY - nav.offsetHeight - 12;
+      window.scrollTo({top: Math.max(0, y), behavior: 'smooth'});
+      history.replaceState(null, '', '#' + id);
+    });
+  });
+
   const io = new IntersectionObserver(es => {
+    if (Date.now() < lockUntil) return;
     es.forEach(e => {
       if (e.isIntersecting && map.has(e.target.id)) {
-        links.forEach(l => l.classList.remove('on'));
-        const a = map.get(e.target.id); a.classList.add('on');
-        a.scrollIntoView({inline:'center', block:'nearest'});
+        setActive(map.get(e.target.id));
       }
     });
-  }, {rootMargin:'-30% 0px -60% 0px'});
+  }, {rootMargin:'-25% 0px -60% 0px'});
   document.querySelectorAll('main section[id]').forEach(s => io.observe(s));
+
   // 列印時展開所有 Q&A
   addEventListener('beforeprint', () => document.querySelectorAll('details').forEach(d => d.open = true));
 </script>
